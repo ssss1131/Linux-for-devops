@@ -141,6 +141,27 @@
   failed_when: (app_answer.stdout | from_json).status != "ok"
   when: node_role == "app"
 
+- name: "TEST docker | nc-ttp-elo container is running"
+  command: docker ps
+  register: elo_running
+  changed_when: false
+  failed_when: "'nc-ttp-elo' not in elo_running.stdout"
+  when: node_role == "app"
+
+- name: "TEST docker | Elo API calculates new ratings"
+  command: curl -fs "http://127.0.0.1:8081/elo?a=1000&b=1000&winner=a"
+  register: elo_answer
+  changed_when: false
+  failed_when: (elo_answer.stdout | from_json).a != 1016
+  when: node_role == "app"
+
+- name: "TEST web | /elo is proxied to the container"
+  command: curl -fs "http://127.0.0.1/elo?a=1000&b=1000&winner=b"
+  register: elo_web
+  changed_when: false
+  failed_when: (elo_web.stdout | from_json).b != 1016
+  when: node_role == "web"
+
 - name: "TEST app | database port is open from app"
   command: nc -z -w 2 {{ db_ip }} 5432
   changed_when: false

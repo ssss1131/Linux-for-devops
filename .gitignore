@@ -1,0 +1,6 @@
+.vagrant/
+keys/
+*.log
+tofu/.terraform/
+*.tfstate
+*.tfstate.*

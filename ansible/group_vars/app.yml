@@ -10,3 +10,9 @@ role_dirs:
 firewall_rules:
   - { port: 8080, from: "{{ web_ip }}", comment: api from web }
   - { port: 8080, from: "{{ ops_ip }}", comment: metrics from ops }
+  - { port: 8081, from: "{{ web_ip }}", comment: elo from web }
+  - { port: 8081, from: "{{ ops_ip }}", comment: elo from ops }
+
+dockerhub_user: ssss1131
+elo_image: "{{ dockerhub_user }}/nc-ttp-elo:1.0"
+elo_port: "8081"

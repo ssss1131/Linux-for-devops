@@ -1,0 +1,24 @@
+- name: Install Docker and Python Docker library
+  apt:
+    name:
+      - docker.io
+      - python3-docker
+    state: present
+
+- name: Start Docker and enable on boot
+  systemd:
+    name: docker
+    state: started
+    enabled: yes
+
+- name: Run Elo container from Docker Hub
+  community.docker.docker_container:
+    name: nc-ttp-elo
+    image: "{{ elo_image }}"
+    pull: yes
+    state: started
+    restart_policy: always
+    network_mode: host
+    env:
+      PORT: "{{ elo_port }}"
+      ELO_K: "32"
