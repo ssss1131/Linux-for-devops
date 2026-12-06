@@ -1,5 +1,5 @@
 output "machine_names" {
-  value = vagrant_vm.nc_ttp.machine_names
+  value = sort(vagrant_vm.nc_ttp.machine_names)
 }
 
 output "ips" {

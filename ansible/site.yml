@@ -1,3 +1,9 @@
+- name: Firewall on the control node before connecting to other servers
+  hosts: ops
+  become: yes
+  roles:
+    - { role: firewall, tags: firewall }
+
 - name: Common setup for all servers
   hosts: all
   become: yes

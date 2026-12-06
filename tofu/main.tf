@@ -27,3 +27,13 @@ resource "vagrant_vm" "nc_ttp" {
 
   depends_on = [local_file.nodes]
 }
+
+resource "terraform_data" "ansible" {
+  triggers_replace = [vagrant_vm.nc_ttp.id]
+
+  provisioner "local-exec" {
+    working_dir = "${path.module}/.."
+    interpreter = ["PowerShell", "-Command"]
+    command     = "vagrant ssh nc-ttp-ops -c \"cd /vagrant/ansible && ANSIBLE_CONFIG=/vagrant/ansible/ansible.cfg ansible-playbook site.yml\""
+  }
+}
