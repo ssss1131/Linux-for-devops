@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  ansible:
+    name: Ansible syntax
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Ansible
+        run: pip install ansible passlib
+
+      - name: Vault password from GitHub Secrets
+        env:
+          VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
+        run: echo "$VAULT_PASSWORD" > "${{ runner.temp }}/vault_pass"
+
+      - name: Check that Vault opens
+        working-directory: ansible
+        env:
+          ANSIBLE_VAULT_PASSWORD_FILE: ${{ runner.temp }}/vault_pass
+        run: ansible-vault view group_vars/all/vault.yml > /dev/null
+
+      - name: Syntax check of site.yml
+        working-directory: ansible
+        env:
+          ANSIBLE_VAULT_PASSWORD_FILE: ${{ runner.temp }}/vault_pass
+        run: ansible-playbook site.yml --syntax-check
+
+  opentofu:
+    name: OpenTofu validate
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: opentofu/setup-opentofu@v1
+
+      - name: Format check
+        working-directory: tofu
+        run: tofu fmt -check -diff
+
+      - name: Init and validate
+        working-directory: tofu
+        run: |
+          tofu init -backend=false
+          tofu validate
+
+  shell:
+    name: Bash scripts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ShellCheck
+        run: shellcheck bootstrap/*.sh ansible/roles/db/files/backup_db.sh
+
+  docker:
+    name: Docker image test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t nc-ttp-elo:test docker/elo
+
+      - name: Run container
+        run: docker run -d --name elo -p 8081:8081 nc-ttp-elo:test
+
+      - name: Test Elo API
+        run: |
+          sleep 3
+          answer=$(curl -fs "http://localhost:8081/elo?a=1000&b=1200&winner=a")
+          echo "$answer"
+          test "$answer" = '{"a": 1024, "b": 1176}'
+
+      - name: Container does not run as root
+        run: test "$(docker exec elo whoami)" = "elo"
