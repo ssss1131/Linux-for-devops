@@ -134,6 +134,13 @@
   failed_when: svc_owner.stdout != "nc-ttp"
   when: node_role == "app"
 
+- name: "TEST app | secrets file is root:nc-ttp 640"
+  command: stat -c "%U:%G %a" /etc/nc-ttp/secrets.env
+  register: secrets_stat
+  changed_when: false
+  failed_when: secrets_stat.stdout != "root:nc-ttp 640"
+  when: node_role == "app"
+
 - name: "TEST app | port 8080 answers"
   command: curl -fs http://127.0.0.1:8080
   register: app_answer

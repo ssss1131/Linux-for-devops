@@ -15,7 +15,6 @@
   community.docker.docker_container:
     name: nc-ttp-elo
     image: "{{ elo_image }}"
-    pull: yes
     state: started
     restart_policy: always
     network_mode: host

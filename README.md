@@ -1,0 +1,148 @@
+# NC-TTP: Netcracker Table Tennis Platform
+
+[![CI](https://github.com/ssss1131/Linux-for-devops/actions/workflows/ci.yml/badge.svg)](https://github.com/ssss1131/Linux-for-devops/actions/workflows/ci.yml)
+
+Infrastructure for an office table tennis platform: booking the table, match results and Elo rating.
+The whole project starts from zero with one command: `tofu apply`.
+
+Course: Linux for DevOps and Cloud (KBTU). Author: Mardan Saulet.
+
+## Architecture
+
+Four Ubuntu 24.04 virtual machines in VirtualBox, private network `192.168.56.0/24`.
+
+| VM | IP | CPU / RAM | What runs there |
+|---|---|---|---|
+| nc-ttp-web | 192.168.56.10 | 1 / 1 GB | nginx: site, reverse proxy `/api/` and `/elo` |
+| nc-ttp-app | 192.168.56.11 | 4 / 4 GB | `nc-ttp` systemd service (port 8080), Docker container `nc-ttp-elo` (port 8081) |
+| nc-ttp-db | 192.168.56.12 | 1 / 2 GB | PostgreSQL 16 (port 5432, only from app) |
+| nc-ttp-ops | 192.168.56.13 | 1 / 1.5 GB | Ansible control node, node exporter, monitoring configs |
+
+```
+browser -> localhost:8080 -> web:80 (nginx) -> /api/ -> app:8080 (systemd service) -> db:5432
+                                            -> /elo  -> app:8081 (Docker container)
+ops (Ansible) -> SSH -> web, app, db
+```
+
+Only the web server is published to the laptop (`localhost:8080 -> web:80`).
+
+## Tools
+
+| Tool | Job |
+|---|---|
+| OpenTofu | One button: creates the VMs and runs Ansible |
+| Vagrant + VirtualBox | Virtual machines, network, bootstrap scripts |
+| Ansible | Configures every server with roles |
+| Ansible Vault | Keeps passwords encrypted in git |
+| Docker + Docker Hub | Elo service image `ssss1131/nc-ttp-elo:1.0` |
+| ufw | Firewall on every server, deny by default |
+| GitHub Actions | CI checks on every push, release of the Docker image |
+
+## Requirements
+
+Windows / Linux / macOS with:
+
+- VirtualBox 7
+- Vagrant 2.4
+- OpenTofu 1.6 or newer
+- About 9 GB of free RAM
+
+## Run from scratch
+
+1. Put the Vault password into `keys/vault_pass` (one line, the file is not in git):
+
+   ```
+   mkdir keys
+   echo <vault password> > keys/vault_pass
+   ```
+
+2. Create everything:
+
+   ```
+   cd tofu
+   tofu init
+   tofu apply
+   ```
+
+   This takes about 20 minutes. OpenTofu writes `nodes.json`, Vagrant creates 4 VMs,
+   then OpenTofu runs `ansible-playbook site.yml` on the ops VM. The playbook ends with smoke tests.
+
+3. Open `http://localhost:8080` in the browser.
+
+4. Delete everything:
+
+   ```
+   tofu destroy
+   ```
+
+Without the author's Vault password you can make your own: delete `ansible/group_vars/all/vault.yml`
+and create a new one with `ansible-vault create`, using the same two variables
+`vault_default_password` and `vault_db_password`.
+
+## Project structure
+
+```
+tofu/          OpenTofu: VM list (variables.tf), one-button chain (main.tf)
+Vagrantfile    Reads nodes.json and creates the VMs
+bootstrap/     First scripts inside the VMs (ops installs Ansible and keys)
+ansible/
+  site.yml     Main playbook
+  inventory/   Servers and groups
+  group_vars/  Variables; all/vault.yml is encrypted with Ansible Vault
+  roles/       base, users, filesystem, ssh, packages, firewall,
+               web, app, docker, db, ops, smoke
+docker/elo/    Dockerfile and code of the Elo service
+```
+
+## Smoke tests
+
+The last play of `site.yml` checks the result on every server: users and groups, sudo rules,
+directory permissions, SSH keys, password login disabled, firewall, nginx, the systemd service,
+the container, PostgreSQL and monitoring. Some tests are negative: the bot cannot read `/etc/shadow`,
+ops cannot reach the database port.
+
+Run only the tests:
+
+```
+vagrant ssh nc-ttp-ops -c "cd /vagrant/ansible && ansible-playbook site.yml --tags smoke"
+```
+
+Expected result: `All smoke tests passed` on 4 servers and `failed=0`.
+
+## CI/CD (GitHub Actions)
+
+`.github/workflows/ci.yml` runs on every push:
+
+| Job | Check |
+|---|---|
+| Ansible syntax | Vault opens, `ansible-playbook site.yml --syntax-check` |
+| OpenTofu validate | `tofu fmt -check`, `tofu validate` |
+| Bash scripts | `shellcheck` |
+| Docker image test | Builds the Elo image, runs it, checks the API answer and that it is not root |
+
+`.github/workflows/release.yml` builds, tests and pushes `nc-ttp-elo:<version>` to Docker Hub.
+Start it with a tag (`git tag v1.1`, `git push --tags`) or with the **Run workflow** button in the Actions tab.
+
+Secrets in GitHub (Settings, Secrets and variables, Actions): `ANSIBLE_VAULT_PASSWORD`, `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.
+
+## Security
+
+- Groups with least privilege: admin, deploy, audit, bot. Sudo only for the needed commands.
+- The application runs as the system user `nc-ttp` without a shell.
+- SSH: key login only, password login and root login are disabled.
+- ufw on every server: deny incoming by default, open only the ports a role needs.
+- The database port is open only for the app server.
+- The container runs as a non-root user; it uses host network so ufw rules still work.
+- Passwords are in `ansible/group_vars/all/vault.yml`, encrypted with Ansible Vault.
+- Private keys, the Vault password and the OpenTofu state are in `.gitignore`.
+
+## Useful commands
+
+```
+vagrant status                      list of VMs
+vagrant ssh nc-ttp-ops              log in to the control node
+ansible all -m ping                 check that Ansible reaches all servers
+ansible-playbook site.yml           configure everything again (idempotent)
+ansible-vault view group_vars/all/vault.yml
+tofu plan                           compare the code with the real VMs
+```

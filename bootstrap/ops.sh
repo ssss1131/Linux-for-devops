@@ -21,6 +21,15 @@ chown vagrant:vagrant /home/vagrant/.ssh/id_ed25519 /home/vagrant/.ssh/id_ed2551
 chmod 600 /home/vagrant/.ssh/id_ed25519
 chmod 644 /home/vagrant/.ssh/id_ed25519.pub
 
+echo "== Ansible Vault password =="
+if [ ! -f /vagrant/keys/vault_pass ]; then
+  echo "  ERROR: put the Vault password into keys/vault_pass"
+  exit 1
+fi
+cp /vagrant/keys/vault_pass /home/vagrant/.vault_pass
+chown vagrant:vagrant /home/vagrant/.vault_pass
+chmod 600 /home/vagrant/.vault_pass
+
 echo "== Ansible config path =="
 if ! grep -q ANSIBLE_CONFIG /home/vagrant/.bashrc; then
   echo 'export ANSIBLE_CONFIG=/vagrant/ansible/ansible.cfg' >> /home/vagrant/.bashrc

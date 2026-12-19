@@ -32,7 +32,8 @@ people_groups:
   - nc-ttp-audit
   - nc-ttp-bot
 
-default_password: ChangeMe123
+default_password: "{{ vault_default_password }}"
+db_password: "{{ vault_db_password }}"
 
 people:
   - name: saulet

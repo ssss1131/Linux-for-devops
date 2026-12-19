@@ -12,8 +12,8 @@
     mode: "640"
 
 - name: Copy secrets
-  copy:
-    src: secrets.env
+  template:
+    src: secrets.env.j2
     dest: /etc/nc-ttp/secrets.env
     owner: root
     group: nc-ttp
