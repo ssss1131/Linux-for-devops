@@ -125,6 +125,18 @@ Start it with a tag (`git tag v1.1`, `git push --tags`) or with the **Run workfl
 
 Secrets in GitHub (Settings, Secrets and variables, Actions): `ANSIBLE_VAULT_PASSWORD`, `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.
 
+`.github/workflows/deploy.yml` is the deploy button. It runs on a self-hosted runner on the laptop
+with VirtualBox (label `nc-ttp`). In the Actions tab choose **Deploy**, **Run workflow** and an action:
+
+| Action | What it does |
+|---|---|
+| status | `vagrant status` |
+| smoke | Runs the smoke tests |
+| apply | `tofu apply`: builds the whole project |
+| destroy | `tofu destroy`: deletes all VMs, needs the word `destroy` in the confirm field |
+
+The repository variable `PROJECT_DIR` holds the path of the project folder on the laptop.
+
 ## Security
 
 - Groups with least privilege: admin, deploy, audit, bot. Sudo only for the needed commands.

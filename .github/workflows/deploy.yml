@@ -1,0 +1,69 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do"
+        type: choice
+        options:
+          - status
+          - smoke
+          - apply
+          - destroy
+        default: status
+      confirm:
+        description: "For destroy only: type destroy"
+        required: false
+        default: ""
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: ${{ inputs.action }}
+    runs-on: [self-hosted, windows, nc-ttp]
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: powershell
+    env:
+      PROJECT_DIR: ${{ vars.PROJECT_DIR }}
+    steps:
+      - name: Go to the project folder and get the latest code
+        run: |
+          Set-Location $env:PROJECT_DIR
+          git pull --ff-only
+
+      - name: Status
+        if: inputs.action == 'status'
+        run: |
+          Set-Location $env:PROJECT_DIR
+          vagrant status
+
+      - name: Smoke tests
+        if: inputs.action == 'smoke'
+        run: |
+          Set-Location $env:PROJECT_DIR
+          vagrant ssh nc-ttp-ops -c "cd /vagrant/ansible && ANSIBLE_CONFIG=/vagrant/ansible/ansible.cfg ansible-playbook site.yml --tags smoke"
+
+      - name: tofu apply
+        if: inputs.action == 'apply'
+        run: |
+          Set-Location "$env:PROJECT_DIR\tofu"
+          tofu init -input=false -no-color
+          tofu apply -auto-approve -input=false -no-color
+
+      - name: tofu destroy
+        if: inputs.action == 'destroy'
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if ($env:CONFIRM -ne "destroy") {
+            Write-Output "Type destroy in the confirm field to delete all VMs"
+            exit 1
+          }
+          Set-Location "$env:PROJECT_DIR\tofu"
+          tofu destroy -auto-approve -input=false -no-color
