@@ -193,6 +193,42 @@
   failed_when: "'0.0.0.0:5432' not in pg_ports.stdout"
   when: node_role == "db"
 
+- name: "TEST db | database nc_ttp has the project tables"
+  command: sudo -u postgres psql -tAc "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'" -d nc_ttp
+  register: pg_tables
+  changed_when: false
+  failed_when: pg_tables.stdout | int < 3
+  when: node_role == "db"
+
+- name: "TEST backup | backup timer is active and enabled"
+  command: systemctl is-{{ item }} nc-ttp-backup.timer
+  changed_when: false
+  loop:
+    - active
+    - enabled
+  when: node_role == "db"
+
+- name: "TEST backup | there is a backup from the last 2 days"
+  command: find /var/backups/nc-ttp/db -name "*.sql.gz" -mtime -2
+  register: fresh_backup
+  changed_when: false
+  failed_when: fresh_backup.stdout == ""
+  when: node_role == "db"
+
+- name: "TEST backup | latest backup restores into a test database"
+  command: /opt/nc-ttp/scripts/restore_test.sh
+  register: restore_test
+  changed_when: false
+  failed_when: "'Restore test OK' not in restore_test.stdout"
+  when: node_role == "db"
+
+- name: "TEST backup | ops has an offsite copy of the backups"
+  command: find /var/backups/nc-ttp-offsite -name "*.sql.gz"
+  register: offsite_backup
+  changed_when: false
+  failed_when: offsite_backup.stdout == ""
+  when: node_role == "ops"
+
 - name: "TEST ops | node exporter is active"
   command: systemctl is-active prometheus-node-exporter
   changed_when: false

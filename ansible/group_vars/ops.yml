@@ -5,6 +5,7 @@ role_dirs:
   - { path: /etc/nc-ttp/grafana,        owner: root,   group: root,   mode: "755" }
   - { path: /var/lib/nc-ttp/prometheus, owner: nc-ttp, group: nc-ttp, mode: "750" }
   - { path: /var/lib/nc-ttp/grafana,    owner: nc-ttp, group: nc-ttp, mode: "750" }
+  - { path: /var/backups/nc-ttp-offsite, owner: automation_bot, group: automation_bot, mode: "700" }
 
 firewall_rules:
   - { port: 3000, from: any, comment: grafana }

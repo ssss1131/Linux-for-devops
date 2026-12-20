@@ -2,6 +2,9 @@ node_role: db
 
 pg_version: 16
 
+backup_keep_days: 7
+backup_offsite: "automation_bot@nc-ttp-ops:/var/backups/nc-ttp-offsite/"
+
 role_dirs:
   - { path: /etc/nc-ttp/db,         owner: root, group: root, mode: "755" }
   - { path: /var/backups/nc-ttp/db, owner: root, group: root, mode: "700" }

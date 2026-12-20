@@ -1,0 +1,8 @@
+[Unit]
+Description=NC-TTP database backup
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/nc-ttp/scripts/backup_db.sh
+ExecStartPost=/opt/nc-ttp/scripts/restore_test.sh

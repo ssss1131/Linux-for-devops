@@ -98,8 +98,8 @@ docker/elo/    Dockerfile and code of the Elo service
 
 The last play of `site.yml` checks the result on every server: users and groups, sudo rules,
 directory permissions, SSH keys, password login disabled, firewall, nginx, the systemd service,
-the container, PostgreSQL and monitoring. Some tests are negative: the bot cannot read `/etc/shadow`,
-ops cannot reach the database port.
+the container, PostgreSQL, backups and monitoring. Some tests are negative: the bot cannot read `/etc/shadow`,
+ops cannot reach the database port. One test restores the latest backup into a test database.
 
 Run only the tests:
 
@@ -108,6 +108,28 @@ vagrant ssh nc-ttp-ops -c "cd /vagrant/ansible && ansible-playbook site.yml --ta
 ```
 
 Expected result: `All smoke tests passed` on 4 servers and `failed=0`.
+
+## Backups
+
+The db server makes a backup of the `nc_ttp` database every night at 03:00.
+
+| Part | What it does |
+|---|---|
+| `nc-ttp-backup.timer` | systemd timer, starts the backup service every day (`Persistent=true`: runs after the laptop was off) |
+| `nc-ttp-backup.service` | runs `backup_db.sh`, then `restore_test.sh` |
+| `backup_db.sh` | `pg_dump` to `/var/backups/nc-ttp/db`, keeps 7 days, copies the files to ops with `rsync` over SSH |
+| `restore_test.sh` | restores the latest backup into a temporary database and checks the tables |
+| `restore_db.sh` | restores the real database from a backup (the latest one or a given file) |
+
+The copy target is the variable `backup_offsite` in `ansible/group_vars/db.yml`, so it can be moved
+to another server, for example a cloud VM.
+
+```
+vagrant ssh nc-ttp-db -c "sudo systemctl list-timers nc-ttp-backup.timer"
+vagrant ssh nc-ttp-db -c "sudo systemctl start nc-ttp-backup.service"
+vagrant ssh nc-ttp-db -c "sudo journalctl -u nc-ttp-backup.service -n 20"
+vagrant ssh nc-ttp-db -c "sudo /opt/nc-ttp/scripts/restore_db.sh"
+```
 
 ## CI/CD (GitHub Actions)
 
@@ -146,6 +168,7 @@ The repository variable `PROJECT_DIR` holds the path of the project folder on th
 - The database port is open only for the app server.
 - The container runs as a non-root user; it uses host network so ufw rules still work.
 - Passwords are in `ansible/group_vars/all/vault.yml`, encrypted with Ansible Vault.
+- Backups are readable only by root (`700`), the copy on ops only by `automation_bot`.
 - Private keys, the Vault password and the OpenTofu state are in `.gitignore`.
 
 ## Useful commands

@@ -24,6 +24,7 @@ base_packages:
   - net-tools
   - netcat-openbsd
   - ufw
+  - rsync
   - software-properties-common
 
 people_groups:

@@ -21,3 +21,8 @@ CREATE TABLE IF NOT EXISTS table_bookings (
     starts_at   TIMESTAMP NOT NULL,
     ends_at     TIMESTAMP NOT NULL
 );
+
+INSERT INTO players (full_name, email) VALUES
+    ('Saulet Mardan', 'saulet@nc-ttp.local'),
+    ('Test Player', 'test@nc-ttp.local')
+ON CONFLICT (email) DO NOTHING;

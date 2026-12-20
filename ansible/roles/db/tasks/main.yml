@@ -11,13 +11,6 @@
     group: root
     mode: "644"
 
-- name: Copy backup script
-  copy:
-    src: backup_db.sh
-    dest: /opt/nc-ttp/scripts/backup_db.sh
-    owner: root
-    group: root
-    mode: "750"
 
 - name: Listen on all network interfaces
   lineinfile:
@@ -37,3 +30,74 @@
     name: postgresql
     state: started
     enabled: yes
+
+- name: Check database user nc_ttp
+  command: sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'nc_ttp'"
+  register: pg_user
+  changed_when: false
+
+- name: Create database user nc_ttp
+  command: sudo -u postgres psql -c "CREATE ROLE nc_ttp LOGIN PASSWORD '{{ db_password }}'"
+  when: pg_user.stdout != "1"
+  no_log: true
+
+- name: Check database nc_ttp
+  command: sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'nc_ttp'"
+  register: pg_db
+  changed_when: false
+
+- name: Create database nc_ttp
+  command: sudo -u postgres createdb -O nc_ttp nc_ttp
+  when: pg_db.stdout != "1"
+
+- name: Create tables and test players
+  shell: sudo -u postgres psql -v ON_ERROR_STOP=1 -d nc_ttp -c "SET ROLE nc_ttp;" -f - < /etc/nc-ttp/db/init.sql
+  when: pg_db.stdout != "1"
+
+- name: Copy backup settings
+  template:
+    src: backup.env.j2
+    dest: /etc/nc-ttp/backup.env
+    owner: root
+    group: root
+    mode: "640"
+
+- name: Copy backup and restore scripts
+  copy:
+    src: "{{ item }}"
+    dest: "/opt/nc-ttp/scripts/{{ item }}"
+    owner: root
+    group: root
+    mode: "750"
+  loop:
+    - backup_db.sh
+    - restore_test.sh
+    - restore_db.sh
+
+- name: Copy backup service and timer
+  copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "644"
+  loop:
+    - nc-ttp-backup.service
+    - nc-ttp-backup.timer
+
+- name: Start backup timer and enable on boot
+  systemd:
+    name: nc-ttp-backup.timer
+    state: started
+    enabled: yes
+    daemon_reload: yes
+
+- name: Find existing backups
+  find:
+    paths: /var/backups/nc-ttp/db
+    patterns: "*.sql.gz"
+  register: existing_backups
+
+- name: Make the first backup now
+  command: systemctl start nc-ttp-backup.service
+  when: existing_backups.matched == 0
