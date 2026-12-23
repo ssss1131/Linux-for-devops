@@ -4,6 +4,9 @@ pg_version: 16
 
 backup_keep_days: 7
 backup_offsite: "automation_bot@nc-ttp-ops:/var/backups/nc-ttp-offsite/"
+cloud_ip_file: "{{ playbook_dir }}/../cloud_ip"
+cloud_ip: "{{ lookup('file', cloud_ip_file) if cloud_ip_file is file else '' }}"
+backup_cloud: "{{ 'automation_bot@' ~ cloud_ip ~ ':/var/backups/nc-ttp-offsite/laptop/' if cloud_ip else '' }}"
 
 role_dirs:
   - { path: /etc/nc-ttp/db,         owner: root, group: root, mode: "755" }

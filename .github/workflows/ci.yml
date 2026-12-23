@@ -34,17 +34,25 @@ jobs:
   opentofu:
     name: OpenTofu validate
     runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        folder: [tofu, tofu-azure]
     steps:
       - uses: actions/checkout@v4
 
       - uses: opentofu/setup-opentofu@v1
 
       - name: Format check
-        working-directory: tofu
+        working-directory: ${{ matrix.folder }}
         run: tofu fmt -check -diff
 
+      - name: Temporary SSH key instead of the real one
+        run: |
+          mkdir -p keys
+          ssh-keygen -t ed25519 -N "" -f keys/ansible_control
+
       - name: Init and validate
-        working-directory: tofu
+        working-directory: ${{ matrix.folder }}
         run: |
           tofu init -backend=false
           tofu validate

@@ -32,6 +32,7 @@ Only the web server is published to the laptop (`localhost:8080 -> web:80`).
 |---|---|
 | OpenTofu | One button: creates the VMs and runs Ansible |
 | Vagrant + VirtualBox | Virtual machines, network, bootstrap scripts |
+| Azure (optional) | The same 4 servers in the cloud |
 | Ansible | Configures every server with roles |
 | Ansible Vault | Keeps passwords encrypted in git |
 | Docker + Docker Hub | Elo service image `ssss1131/nc-ttp-elo:1.0` |
@@ -75,6 +76,27 @@ Windows / Linux / macOS with:
    tofu destroy
    ```
 
+## Run in Azure
+
+The same Ansible roles and smoke tests also run in Azure. Only the layer that creates servers is different:
+`tofu-azure/` instead of `tofu/` and Vagrant. The private IPs are the same, so Ansible needs no changes.
+
+```
+az login
+$env:ARM_SUBSCRIPTION_ID = az account show --query id --output tsv
+cd tofu-azure
+tofu init
+tofu apply
+```
+
+It creates 4 small Ubuntu 24.04 servers, a network, a NAT gateway (internet for servers without a public IP)
+and rules: from the internet only port 80 on web and SSH on ops are open. `tofu output site` shows the address.
+The project and `keys/` are copied to the ops server, then the same `site.yml` runs there.
+
+The servers use Azure credit while they exist. Delete them with `tofu destroy`.
+
+## Your own Vault password
+
 Without the author's Vault password you can make your own: delete `ansible/group_vars/all/vault.yml`
 and create a new one with `ansible-vault create`, using the same two variables
 `vault_default_password` and `vault_db_password`.
@@ -82,7 +104,8 @@ and create a new one with `ansible-vault create`, using the same two variables
 ## Project structure
 
 ```
-tofu/          OpenTofu: VM list (variables.tf), one-button chain (main.tf)
+tofu/          OpenTofu for the laptop: VM list (variables.tf), one-button chain (main.tf)
+tofu-azure/    OpenTofu for Azure: servers (main.tf), network and rules (network.tf)
 Vagrantfile    Reads nodes.json and creates the VMs
 bootstrap/     First scripts inside the VMs (ops installs Ansible and keys)
 ansible/
@@ -121,8 +144,9 @@ The db server makes a backup of the `nc_ttp` database every night at 03:00.
 | `restore_test.sh` | restores the latest backup into a temporary database and checks the tables |
 | `restore_db.sh` | restores the real database from a backup (the latest one or a given file) |
 
-The copy target is the variable `backup_offsite` in `ansible/group_vars/db.yml`, so it can be moved
-to another server, for example a cloud VM.
+If the Azure servers exist, `tofu-azure` writes the IP of the cloud ops server to the file `cloud_ip`.
+After `ansible-playbook site.yml --tags db` on the laptop, every backup is also copied to the cloud.
+If the cloud does not answer, the local backup still succeeds.
 
 ```
 vagrant ssh nc-ttp-db -c "sudo systemctl list-timers nc-ttp-backup.timer"
@@ -148,14 +172,15 @@ Start it with a tag (`git tag v1.1`, `git push --tags`) or with the **Run workfl
 Secrets in GitHub (Settings, Secrets and variables, Actions): `ANSIBLE_VAULT_PASSWORD`, `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.
 
 `.github/workflows/deploy.yml` is the deploy button. It runs on a self-hosted runner on the laptop
-with VirtualBox (label `nc-ttp`). In the Actions tab choose **Deploy**, **Run workflow** and an action:
+with VirtualBox (label `nc-ttp`). In the Actions tab choose **Deploy**, **Run workflow**,
+where to run (`laptop` or `azure`) and an action:
 
 | Action | What it does |
 |---|---|
-| status | `vagrant status` |
+| status | List of servers and their state |
 | smoke | Runs the smoke tests |
 | apply | `tofu apply`: builds the whole project |
-| destroy | `tofu destroy`: deletes all VMs, needs the word `destroy` in the confirm field |
+| destroy | `tofu destroy`: deletes all VMs, needs `destroy laptop` or `destroy azure` in the confirm field |
 
 The repository variable `PROJECT_DIR` holds the path of the project folder on the laptop.
 

@@ -11,5 +11,15 @@ echo "Backup saved: $FILE"
 
 find "$BACKUP_DIR" -name '*.sql.gz' -mtime +"$KEEP_DAYS" -delete
 
-rsync -a -e "ssh -i $SSH_KEY -o BatchMode=yes -o StrictHostKeyChecking=accept-new" "$BACKUP_DIR"/ "$OFFSITE"
+SSH="ssh -i $SSH_KEY -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
+
+rsync -a -e "$SSH" "$BACKUP_DIR"/ "$OFFSITE"
 echo "Copied to $OFFSITE"
+
+if [ -n "$CLOUD" ]; then
+  if rsync -a -e "$SSH" "$BACKUP_DIR"/ "$CLOUD"; then
+    echo "Copied to cloud $CLOUD"
+  else
+    echo "Cloud copy FAILED, local copies are fine"
+  fi
+fi

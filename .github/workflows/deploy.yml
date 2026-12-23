@@ -3,6 +3,13 @@ name: Deploy
 on:
   workflow_dispatch:
     inputs:
+      where:
+        description: "Where"
+        type: choice
+        options:
+          - laptop
+          - azure
+        default: laptop
       action:
         description: "What to do"
         type: choice
@@ -13,7 +20,7 @@ on:
           - destroy
         default: status
       confirm:
-        description: "For destroy only: type destroy"
+        description: "For destroy only: type destroy laptop or destroy azure"
         required: false
         default: ""
 
@@ -23,7 +30,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: ${{ inputs.action }}
+    name: ${{ inputs.action }} ${{ inputs.where }}
     runs-on: [self-hosted, windows, nc-ttp]
     timeout-minutes: 60
     defaults:
@@ -32,6 +39,7 @@ jobs:
     env:
       PROJECT_DIR: ${{ vars.PROJECT_DIR }}
       RUNNER_TRACKING_ID: ""
+      TOFU_DIR: ${{ inputs.where == 'azure' && 'tofu-azure' || 'tofu' }}
     steps:
       - name: Go to the project folder and get the latest code
         run: |
@@ -39,7 +47,7 @@ jobs:
           git pull --ff-only
 
       - name: Status
-        if: inputs.action == 'status'
+        if: inputs.where == 'laptop' && inputs.action == 'status'
         run: |
           Set-Location $env:PROJECT_DIR
           if (Test-Path nodes.json) {
@@ -49,7 +57,7 @@ jobs:
           }
 
       - name: Smoke tests
-        if: inputs.action == 'smoke'
+        if: inputs.where == 'laptop' && inputs.action == 'smoke'
         run: |
           Set-Location $env:PROJECT_DIR
           if (-not (Test-Path nodes.json)) {
@@ -58,10 +66,40 @@ jobs:
           }
           vagrant ssh nc-ttp-ops -c "cd /vagrant/ansible && ANSIBLE_CONFIG=/vagrant/ansible/ansible.cfg ansible-playbook site.yml --tags smoke"
 
+      - name: Azure subscription
+        if: inputs.where == 'azure' && inputs.action != 'smoke'
+        run: |
+          $id = az account show --query id --output tsv
+          if (-not $id) {
+            Write-Output "Not logged in to Azure. Run az login on the laptop."
+            exit 1
+          }
+          "ARM_SUBSCRIPTION_ID=$id" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Status in Azure
+        if: inputs.where == 'azure' && inputs.action == 'status'
+        run: |
+          if ((az group exists --name nc-ttp) -eq "true") {
+            az vm list --resource-group nc-ttp --show-details --query "[].{Name:name, State:powerState, PublicIP:publicIps}" --output table
+          } else {
+            Write-Output "No servers in Azure. Run Deploy with action apply."
+          }
+
+      - name: Smoke tests in Azure
+        if: inputs.where == 'azure' && inputs.action == 'smoke'
+        run: |
+          Set-Location $env:PROJECT_DIR
+          if (-not (Test-Path cloud_ip)) {
+            Write-Output "No servers in Azure to test. Run Deploy with action apply first."
+            exit 1
+          }
+          $ip = Get-Content cloud_ip
+          ssh -i keys\ansible_control -o BatchMode=yes -o StrictHostKeyChecking=accept-new "vagrant@$ip" "cd /vagrant/ansible && ansible-playbook site.yml --tags smoke"
+
       - name: tofu apply
         if: inputs.action == 'apply'
         run: |
-          Set-Location "$env:PROJECT_DIR\tofu"
+          Set-Location "$env:PROJECT_DIR\$env:TOFU_DIR"
           tofu init -input=false -no-color
           tofu apply -auto-approve -input=false -no-color
 
@@ -69,10 +107,11 @@ jobs:
         if: inputs.action == 'destroy'
         env:
           CONFIRM: ${{ inputs.confirm }}
+          WHERE: ${{ inputs.where }}
         run: |
-          if ($env:CONFIRM -ne "destroy") {
-            Write-Output "Type destroy in the confirm field to delete all VMs"
+          if ($env:CONFIRM -ne "destroy $env:WHERE") {
+            Write-Output "Type destroy $env:WHERE in the confirm field to delete all servers there"
             exit 1
           }
-          Set-Location "$env:PROJECT_DIR\tofu"
+          Set-Location "$env:PROJECT_DIR\$env:TOFU_DIR"
           tofu destroy -auto-approve -input=false -no-color

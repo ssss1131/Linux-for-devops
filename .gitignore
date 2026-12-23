@@ -2,9 +2,11 @@
 keys/
 *.log
 tofu/.terraform/
+tofu-azure/.terraform/
 *.tfstate
 *.tfstate.*
 nodes.json
+cloud_ip
 scripts/
 report/
 diagram/
