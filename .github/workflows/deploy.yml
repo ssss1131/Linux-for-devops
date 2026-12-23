@@ -42,12 +42,20 @@ jobs:
         if: inputs.action == 'status'
         run: |
           Set-Location $env:PROJECT_DIR
-          vagrant status
+          if (Test-Path nodes.json) {
+            vagrant status
+          } else {
+            Write-Output "No VMs: the project is not created or was destroyed. Run Deploy with action apply."
+          }
 
       - name: Smoke tests
         if: inputs.action == 'smoke'
         run: |
           Set-Location $env:PROJECT_DIR
+          if (-not (Test-Path nodes.json)) {
+            Write-Output "No VMs to test. Run Deploy with action apply first."
+            exit 1
+          }
           vagrant ssh nc-ttp-ops -c "cd /vagrant/ansible && ANSIBLE_CONFIG=/vagrant/ansible/ansible.cfg ansible-playbook site.yml --tags smoke"
 
       - name: tofu apply
